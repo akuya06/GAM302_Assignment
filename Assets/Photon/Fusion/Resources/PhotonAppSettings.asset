@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   AppSettings:
     AppIdFusion: 643a3a3f-dca9-4c83-958c-d642c6fa63b6
-    AppIdChat: 
+    AppIdChat: 7ea0a834-bf58-4500-b8aa-be678a49fb38
     AppIdVoice: 
     AppVersion: 
     UseNameServer: 1
-    FixedRegion: 
+    FixedRegion: asia
     Server: 
     Port: 0
     ProxyServer: 

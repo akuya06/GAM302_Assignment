@@ -21,7 +21,9 @@ public class MouseMovement : MonoBehaviour
     private float verticalRotation = 0f;
     private float horizontalRotation = 0f;
     private const float MOUSE_DELTA_THRESHOLD = 0.01f;
-    private bool isFPSMode = true; // true = FPS, false = TPS
+    [Header("Camera Mode")]
+    [Tooltip("Chuyển đổi giữa góc nhìn FPS và TPS trong Inspector")]
+    [SerializeField] private bool isFPSMode = true; // true = FPS, false = TPS
     private Vector3 fpsCameraLocalPos; // Lưu vị trí camera FPS ban đầu
     private int lookFingerId = -1; // finger dùng để nhìn xung quanh trên mobile
 
@@ -38,7 +40,7 @@ public class MouseMovement : MonoBehaviour
         // Tự động lấy Animator nếu chưa được assign
         if (animator == null)
         {
-            animator = GetComponent<Animator>();
+            animator = GetComponentInChildren<Animator>();
             if (animator == null)
             {
                 Debug.LogError("Không tìm thấy Animator component trên Player!");
@@ -48,6 +50,7 @@ public class MouseMovement : MonoBehaviour
         LockAndHideCursor();
         // Lưu vị trí camera FPS ban đầu
         fpsCameraLocalPos = cameraTransform.localPosition;
+        UpdateAimPitch();
     }
 
     private void Update()
@@ -56,6 +59,25 @@ public class MouseMovement : MonoBehaviour
         HandleMouseLook();
         HandleTouchLook();
         HandleCameraToggle();
+
+        // Đảm bảo cập nhật góc nhìn khi thay đổi toggle trong Inspector (chỉ khi đang chạy trong Editor)
+        #if UNITY_EDITOR
+        if (Application.isPlaying)
+        {
+            if (isFPSMode && cameraTransform != null && cameraTransform.localPosition != fpsCameraLocalPos)
+            {
+                SwitchToFPS();
+            }
+            else if (!isFPSMode && cameraTransform != null)
+            {
+                Vector3 tpsOffset = -transform.forward * tpsDistance + Vector3.up * tpsHeight;
+                if (cameraTransform.localPosition != tpsOffset)
+                {
+                    SwitchToTPS();
+                }
+            }
+        }
+        #endif
     }
 
     /// <summary>
@@ -76,13 +98,7 @@ public class MouseMovement : MonoBehaviour
         // Quay camera theo trục X (nhìn lên/xuống)
         verticalRotation -= mouseY;
         verticalRotation = Mathf.Clamp(verticalRotation, verticalRotationClampMin, verticalRotationClampMax);
-        // Tính giá trị aimPitch từ 0 đến 1 dựa trên góc nhìn lên/xuống
-        float aimPitch = Mathf.InverseLerp(verticalRotationClampMin, verticalRotationClampMax, verticalRotation);
-        aimPitch = 1f - aimPitch; // đảo ngược giá trị
-        if (animator != null)
-        {
-            animator.SetFloat("AimPitch", aimPitch);
-        }
+        UpdateAimPitch();
         // Quay nhân vật theo trục Y (nhân vật xoay trái/phải)
         horizontalRotation += mouseX;
         ApplyRotation();
@@ -147,12 +163,7 @@ public class MouseMovement : MonoBehaviour
                 verticalRotation -= lookY;
                 verticalRotation = Mathf.Clamp(verticalRotation, verticalRotationClampMin, verticalRotationClampMax);
 
-                float aimPitch = Mathf.InverseLerp(verticalRotationClampMin, verticalRotationClampMax, verticalRotation);
-                aimPitch = 1f - aimPitch;
-                if (animator != null)
-                {
-                    animator.SetFloat("AimPitch", aimPitch);
-                }
+                UpdateAimPitch();
 
                 horizontalRotation += lookX;
                 ApplyRotation();
@@ -179,6 +190,23 @@ public class MouseMovement : MonoBehaviour
 
         cameraTransform.localRotation = Quaternion.Euler(verticalRotation, 0f, 0f);
         transform.rotation = Quaternion.Euler(0f, horizontalRotation, 0f);
+    }
+
+    private void UpdateAimPitch()
+    {
+        if (animator == null)
+        {
+            animator = GetComponentInChildren<Animator>();
+            if (animator == null)
+            {
+                return;
+            }
+        }
+
+        // Normalize to 0..1 and clamp to guarantee valid Animator range.
+        float aimPitch = Mathf.InverseLerp(verticalRotationClampMin, verticalRotationClampMax, verticalRotation);
+        aimPitch = Mathf.Clamp01(1f - aimPitch);
+        animator.SetFloat("AimPitch", aimPitch);
     }
 
     /// <summary>

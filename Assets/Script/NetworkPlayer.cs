@@ -12,6 +12,10 @@ public class NetworkPlayer : NetworkBehaviour
     [Networked] public int Kills { get; set; }
     [Networked] public NetworkBool IsReady { get; set; }
     
+    // Network synchronization for position and rotation
+    [Networked] public Vector3 NetPosition { get; set; }
+    [Networked] public Quaternion NetRotation { get; set; }
+    
     [Header("References")]
     [SerializeField] private PlayerHealth playerHealth;
     [SerializeField] private PlayerMovement playerMovement;
