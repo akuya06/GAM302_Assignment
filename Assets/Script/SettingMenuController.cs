@@ -7,14 +7,19 @@ public class SettingMenuController : MonoBehaviour
     public Slider musicSlider;
     public Slider sfxSlider;
 
+    [Header("Toggles")]
+    public Toggle leaderboardToggle;
+
     private const string MUSIC_VOLUME_KEY = "MusicVolume";
     private const string SFX_VOLUME_KEY = "SFXVolume";
+    private const string LEADERBOARD_ENABLED_KEY = "ShowLeaderboard";
 
     void Start()
     {
         // Đọc volume từ PlayerPrefs
         float musicVol = PlayerPrefs.GetFloat(MUSIC_VOLUME_KEY, 1f);
         float sfxVol = PlayerPrefs.GetFloat(SFX_VOLUME_KEY, 1f);
+        bool leaderboardEnabled = PlayerPrefs.GetInt(LEADERBOARD_ENABLED_KEY, 1) == 1;
 
         if (musicSlider != null)
         {
@@ -25,6 +30,12 @@ public class SettingMenuController : MonoBehaviour
         {
             sfxSlider.value = sfxVol;
             sfxSlider.onValueChanged.AddListener(OnSFXSliderChanged);
+        }
+
+        if (leaderboardToggle != null)
+        {
+            leaderboardToggle.SetIsOnWithoutNotify(leaderboardEnabled);
+            leaderboardToggle.onValueChanged.AddListener(OnLeaderboardToggleChanged);
         }
 
         // Áp dụng giá trị cho SoundManager
@@ -41,6 +52,8 @@ public class SettingMenuController : MonoBehaviour
             musicSlider.onValueChanged.RemoveListener(OnMusicSliderChanged);
         if (sfxSlider != null)
             sfxSlider.onValueChanged.RemoveListener(OnSFXSliderChanged);
+        if (leaderboardToggle != null)
+            leaderboardToggle.onValueChanged.RemoveListener(OnLeaderboardToggleChanged);
     }
 
     private void OnMusicSliderChanged(float value)
@@ -57,5 +70,16 @@ public class SettingMenuController : MonoBehaviour
         PlayerPrefs.Save();
         if (SoundManager.Instance != null)
             SoundManager.Instance.SetSFXVolume(value);
+    }
+
+    private void OnLeaderboardToggleChanged(bool enabled)
+    {
+        PlayerPrefs.SetInt(LEADERBOARD_ENABLED_KEY, enabled ? 1 : 0);
+        PlayerPrefs.Save();
+
+        if (NetworkLeaderboardManager.Instance != null)
+        {
+            NetworkLeaderboardManager.Instance.ToggleLeaderboardVisible(enabled);
+        }
     }
 }

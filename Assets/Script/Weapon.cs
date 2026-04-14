@@ -2,6 +2,7 @@ using UnityEngine;
 using System.Collections;
 using TMPro;
 using UnityEngine.UI;
+using Fusion;
 public class Weapon : MonoBehaviour
 {
     public Camera playerCamera;
@@ -35,6 +36,10 @@ public class Weapon : MonoBehaviour
     //UI
     public Text ammoDisplay;
 
+    private NetworkAudioSync _networkAudioSync;
+    private NetworkRunner _networkRunner;
+    private NetworkObject _ownerNetworkObject;
+
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Awake()
@@ -43,11 +48,19 @@ public class Weapon : MonoBehaviour
         readyToShoot = true;
         animator = GetComponent<Animator>();
         bulletsLeft = magazineSize;
+        _networkAudioSync = GetComponentInParent<NetworkAudioSync>();
+        _ownerNetworkObject = GetComponentInParent<NetworkObject>();
+        _networkRunner = FindFirstObjectByType<NetworkRunner>();
     }
 
     // Update is called once per frame
     void Update()
     {
+        if (!HasLocalControl())
+        {
+            return;
+        }
+
         // PC input (chuột) - luôn hoạt động để test
         bool mouseWantsToShoot = false;
         if (fireMode == FireMode.Automatic)
@@ -82,28 +95,68 @@ public class Weapon : MonoBehaviour
     // Gọi từ nút bắn Mobile (UI Button OnClick)
     public void OnMobileFireButtonPressed()
     {
+        if (!HasLocalControl())
+        {
+            return;
+        }
+
         TryShoot();
     }
 
     // Gọi khi giữ nút bắn Mobile (Pointer Down)
     public void OnMobileFireButtonDown()
     {
+        if (!HasLocalControl())
+        {
+            return;
+        }
+
         isShooting = true;
     }
 
     // Gọi khi nhả nút bắn Mobile (Pointer Up)
     public void OnMobileFireButtonUp()
     {
+        if (!HasLocalControl())
+        {
+            return;
+        }
+
         isShooting = false;
     }
 
     // Gọi từ nút Reload Mobile (UI Button OnClick)
     public void OnMobileReloadButtonPressed()
     {
+        if (!HasLocalControl())
+        {
+            return;
+        }
+
         if (bulletsLeft < magazineSize && !isReloading)
         {
             Reload();
         }
+    }
+
+    private bool HasLocalControl()
+    {
+        if (_ownerNetworkObject == null)
+        {
+            _ownerNetworkObject = GetComponentInParent<NetworkObject>();
+        }
+
+        if (_ownerNetworkObject == null)
+        {
+            return true;
+        }
+
+        if (_ownerNetworkObject.Runner == null || !_ownerNetworkObject.Runner.IsRunning)
+        {
+            return true;
+        }
+
+        return _ownerNetworkObject.HasInputAuthority;
     }
 
     private void TryShoot()
@@ -135,12 +188,25 @@ public class Weapon : MonoBehaviour
     void Fire()
     {
         bulletsLeft--;
+        if (_networkRunner == null)
+        {
+            _networkRunner = FindFirstObjectByType<NetworkRunner>();
+        }
+
         // Hiệu ứng muzzle flash
         muzzleFlashEffect.GetComponent<ParticleSystem>().Play();
         
         // Force animation restart by crossfading to shoot state immediately
         animator.CrossFadeInFixedTime("handgun_combat_shoot", 0f);
-        SoundManager.Instance.PlayGunShot();
+        bool isNetworked = _networkRunner != null && _networkRunner.IsRunning;
+        if (isNetworked && _networkAudioSync != null)
+        {
+            _networkAudioSync.PlayEvent(NetworkAudioSync.AudioEventType.GunShot, firePoint.position);
+        }
+        else
+        {
+            SoundManager.Instance.PlayGunShot();
+        }
 
         Vector3 shootDirection = GetSpreadDirection().normalized;
         Quaternion shootRotation = Quaternion.LookRotation(shootDirection);
@@ -164,6 +230,7 @@ public class Weapon : MonoBehaviour
         if (bulletScript != null)
         {
             bulletScript.bulletDamage = weaponDamage;
+            bulletScript.SetOwnerNetworkAudio(_networkAudioSync);
         }
 
         var pooled = bullet.GetComponent<PooledBullet>();
@@ -183,6 +250,7 @@ public class Weapon : MonoBehaviour
         {
             Destroy(bullet, bulletLifetime);
         }
+
     }
 
     private void Reload()

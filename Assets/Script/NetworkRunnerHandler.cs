@@ -57,6 +57,12 @@ public class NetworkRunnerHandler : MonoBehaviour, INetworkRunnerCallbacks
     public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
     {
         Debug.Log($"[NetworkRunnerHandler] Player {player} left");
+
+        var restartManager = FindFirstObjectByType<NetworkRestartManager>();
+        if (restartManager != null)
+        {
+            restartManager.RemovePlayer(player);
+        }
     }
 
     public void OnInput(NetworkRunner runner, NetworkInput input)

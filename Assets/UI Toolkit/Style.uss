@@ -333,6 +333,77 @@
     min-height: 20px;
 }
 
+.leaderboard-scroll {
+    height: 260px;
+}
+
+.leaderboard-list-container {
+    width: 100%;
+}
+
+.leaderboard-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 44px;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background-color: rgba(50, 50, 50, 0.9);
+}
+
+.leaderboard-row.local-player {
+    border-width: 1px;
+    border-color: rgba(100, 200, 255, 0.8);
+    background-color: rgba(35, 75, 110, 0.9);
+}
+
+.leaderboard-rank {
+    width: 48px;
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: rgba(100, 200, 255, 1);
+}
+
+.leaderboard-name {
+    flex-grow: 1;
+    font-size: 14px;
+    color: rgb(255, 255, 255);
+    margin-right: 8px;
+}
+
+.leaderboard-metric {
+    width: 68px;
+    -unity-text-align: middle-right;
+    font-size: 14px;
+    color: rgba(210, 210, 210, 0.95);
+}
+
+.leaderboard-score {
+    width: 78px;
+    -unity-text-align: middle-right;
+    font-size: 14px;
+    color: rgba(255, 230, 120, 0.95);
+    -unity-font-style: bold;
+}
+
+.leaderboard-header-row {
+    min-height: 34px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    background-color: rgba(28, 28, 28, 0.95);
+}
+
+.leaderboard-header-row .leaderboard-rank,
+.leaderboard-header-row .leaderboard-name,
+.leaderboard-header-row .leaderboard-metric,
+.leaderboard-header-row .leaderboard-score {
+    color: rgba(140, 220, 255, 0.95);
+    -unity-font-style: bold;
+}
+
 .error-status {
     color: rgba(255, 100, 100, 0.9);
 }

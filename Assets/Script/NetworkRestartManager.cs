@@ -14,11 +14,21 @@ public class NetworkRestartManager : NetworkBehaviour
 
     // Events cho UI
     public event Action OnAllPlayersReady;
+    public event Action OnAllPlayersDefeated;
     public event Action<int, int> OnPlayerCountUpdate; // (readyCount, totalCount)
+    public event Action<int, int> OnDefeatedCountUpdate; // (defeatedCount, totalCount)
 
     // Networked dictionary để theo dõi ai đã sẵn sàng restart
     [Networked, Capacity(8)]
     private NetworkDictionary<PlayerRef, NetworkBool> PlayersReadyToRestart => default;
+
+    [Networked, Capacity(8)]
+    private NetworkDictionary<PlayerRef, NetworkBool> PlayersDefeated => default;
+
+    [Networked]
+    private NetworkBool AllPlayersDefeatedBroadcasted { get; set; }
+
+    private bool _isSpawned;
 
     private void Awake()
     {
@@ -35,6 +45,7 @@ public class NetworkRestartManager : NetworkBehaviour
     public override void Spawned()
     {
         base.Spawned();
+        _isSpawned = true;
 
         if (Instance == null)
         {
@@ -45,7 +56,19 @@ public class NetworkRestartManager : NetworkBehaviour
         if (Object != null && Object.HasStateAuthority)
         {
             PlayersReadyToRestart.Clear();
+            PlayersDefeated.Clear();
+            AllPlayersDefeatedBroadcasted = false;
+
+            foreach (var player in Runner.ActivePlayers)
+            {
+                PlayersDefeated.Add(player, false);
+            }
         }
+    }
+
+    public override void Despawned(NetworkRunner runner, bool hasState)
+    {
+        _isSpawned = false;
     }
 
     private void OnDestroy()
@@ -64,6 +87,56 @@ public class NetworkRestartManager : NetworkBehaviour
         if (Runner == null || !Runner.IsRunning) return;
         RPC_RequestRestart(Runner.LocalPlayer);
     }
+
+    public void ReportLocalPlayerDefeated()
+    {
+        if (Runner == null || !Runner.IsRunning)
+        {
+            return;
+        }
+
+        RPC_ReportPlayerDefeated(Runner.LocalPlayer, true);
+    }
+
+    public bool IsLocalPlayerDefeated()
+    {
+        if (Runner == null || !Runner.IsRunning)
+        {
+            return false;
+        }
+
+        return IsPlayerDefeated(Runner.LocalPlayer);
+    }
+
+    public bool IsPlayerDefeated(PlayerRef player)
+    {
+        if (!_isSpawned)
+        {
+            return false;
+        }
+
+        foreach (var kvp in PlayersDefeated)
+        {
+            if (kvp.Key == player)
+            {
+                return kvp.Value;
+            }
+        }
+
+        return false;
+    }
+
+    public bool AreAllPlayersDefeated()
+    {
+        if (!_isSpawned)
+        {
+            return false;
+        }
+
+        return GetTotalPlayerCount() > 0 && GetDefeatedCount() >= GetTotalPlayerCount();
+    }
+
+    public bool CanReadNetworkState => _isSpawned;
 
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
     private void RPC_RequestRestart(PlayerRef player)
@@ -89,6 +162,29 @@ public class NetworkRestartManager : NetworkBehaviour
         }
     }
 
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_ReportPlayerDefeated(PlayerRef player, NetworkBool defeated)
+    {
+        if (!PlayersDefeated.ContainsKey(player))
+        {
+            PlayersDefeated.Add(player, defeated);
+        }
+        else
+        {
+            PlayersDefeated.Set(player, defeated);
+        }
+
+        int defeatedCount = GetDefeatedCount();
+        int totalCount = GetTotalPlayerCount();
+        RPC_UpdateDefeatedStatus(defeatedCount, totalCount);
+
+        if (!AllPlayersDefeatedBroadcasted && totalCount > 0 && defeatedCount >= totalCount)
+        {
+            AllPlayersDefeatedBroadcasted = true;
+            RPC_TriggerAllPlayersDefeated();
+        }
+    }
+
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_UpdateRestartStatus(int readyCount, int totalCount)
     {
@@ -96,10 +192,23 @@ public class NetworkRestartManager : NetworkBehaviour
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_UpdateDefeatedStatus(int defeatedCount, int totalCount)
+    {
+        OnDefeatedCountUpdate?.Invoke(defeatedCount, totalCount);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_TriggerRestart()
     {
         Debug.Log("All players ready - triggering restart!");
         OnAllPlayersReady?.Invoke();
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_TriggerAllPlayersDefeated()
+    {
+        Debug.Log("All players defeated - showing lose flow.");
+        OnAllPlayersDefeated?.Invoke();
     }
 
     private bool CheckAllPlayersReady()
@@ -111,6 +220,11 @@ public class NetworkRestartManager : NetworkBehaviour
 
     private int GetReadyCount()
     {
+        if (!_isSpawned)
+        {
+            return 0;
+        }
+
         int count = 0;
         foreach (var kvp in PlayersReadyToRestart)
         {
@@ -119,6 +233,25 @@ public class NetworkRestartManager : NetworkBehaviour
                 count++;
             }
         }
+        return count;
+    }
+
+    private int GetDefeatedCount()
+    {
+        if (!_isSpawned)
+        {
+            return 0;
+        }
+
+        int count = 0;
+        foreach (var kvp in PlayersDefeated)
+        {
+            if (kvp.Value)
+            {
+                count++;
+            }
+        }
+
         return count;
     }
 
@@ -139,9 +272,19 @@ public class NetworkRestartManager : NetworkBehaviour
     /// </summary>
     public void ResetRestartState()
     {
-        if (Object != null && Object.HasStateAuthority)
+        if (_isSpawned && Object != null && Object.HasStateAuthority)
         {
             PlayersReadyToRestart.Clear();
+            PlayersDefeated.Clear();
+            AllPlayersDefeatedBroadcasted = false;
+
+            foreach (var player in Runner.ActivePlayers)
+            {
+                PlayersDefeated.Add(player, false);
+            }
+
+            RPC_UpdateRestartStatus(0, GetTotalPlayerCount());
+            RPC_UpdateDefeatedStatus(0, GetTotalPlayerCount());
         }
     }
 
@@ -150,17 +293,33 @@ public class NetworkRestartManager : NetworkBehaviour
     /// </summary>
     public void RemovePlayer(PlayerRef player)
     {
-        if (Object != null && Object.HasStateAuthority && PlayersReadyToRestart.ContainsKey(player))
+        if (_isSpawned && Object != null && Object.HasStateAuthority)
         {
-            PlayersReadyToRestart.Remove(player);
+            if (PlayersReadyToRestart.ContainsKey(player))
+            {
+                PlayersReadyToRestart.Remove(player);
+            }
+
+            if (PlayersDefeated.ContainsKey(player))
+            {
+                PlayersDefeated.Remove(player);
+            }
 
             int readyCount = GetReadyCount();
+            int defeatedCount = GetDefeatedCount();
             int totalCount = GetTotalPlayerCount();
             RPC_UpdateRestartStatus(readyCount, totalCount);
+            RPC_UpdateDefeatedStatus(defeatedCount, totalCount);
 
             if (CheckAllPlayersReady())
             {
                 RPC_TriggerRestart();
+            }
+
+            if (!AllPlayersDefeatedBroadcasted && totalCount > 0 && defeatedCount >= totalCount)
+            {
+                AllPlayersDefeatedBroadcasted = true;
+                RPC_TriggerAllPlayersDefeated();
             }
         }
     }

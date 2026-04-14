@@ -64,15 +64,7 @@ namespace PlayFab.PfEditor
         [MenuItem("Window/PlayFab/Editor Extensions")]
         static void PlayFabServices()
         {
-            var editorAsm = typeof(UnityEditor.Editor).Assembly;
-            var inspWndType = editorAsm.GetType("UnityEditor.SceneHierarchyWindow");
-
-            if (inspWndType == null)
-            {
-                inspWndType = editorAsm.GetType("UnityEditor.InspectorWindow");
-            }
-
-            window = GetWindow<PlayFabEditor>(inspWndType);
+            window = GetWindow<PlayFabEditor>();
             window.titleContent = new GUIContent("PlayFab EdEx");
             PlayFabEditorPrefsSO.Instance.PanelIsShown = true;
         }

@@ -24,6 +24,8 @@ public class GameOverController : MonoBehaviour
     private bool isOnlineMode = false;
     private bool hasClickedRestart = false;
     private bool isWaitingForOthers = false;
+    private bool hasBoundNetworkEvents = false;
+    private bool allPlayersDefeated = false;
     private Coroutine timeoutCoroutine;
 
     // Singleton để dễ truy cập từ PlayerHealth
@@ -44,8 +46,7 @@ public class GameOverController : MonoBehaviour
     private void Start()
     {
         // Kiểm tra chế độ chơi (online hay solo)
-        var networkManager = FusionNetworkManager.Instance;
-        isOnlineMode = networkManager != null && networkManager.Runner != null && networkManager.Runner.IsRunning;
+        RefreshOnlineMode();
 
         // Ẩn panel khi bắt đầu
         if (gameOverPanel != null)
@@ -64,11 +65,20 @@ public class GameOverController : MonoBehaviour
             mainMenuButton.onClick.AddListener(OnMainMenuClicked);
         }
 
-        // Subscribe to network events nếu đang online
-        if (isOnlineMode && NetworkRestartManager.Instance != null)
+        TryBindNetworkEvents();
+    }
+
+    private void Update()
+    {
+        if (!hasBoundNetworkEvents)
         {
-            NetworkRestartManager.Instance.OnAllPlayersReady += OnAllPlayersReadyToRestart;
-            NetworkRestartManager.Instance.OnPlayerCountUpdate += UpdateWaitingStatus;
+            RefreshOnlineMode();
+            TryBindNetworkEvents();
+        }
+
+        if (isOnlineMode && !allPlayersDefeated && AreAllPlayersDefeatedSafely())
+        {
+            OnAllPlayersDefeated();
         }
     }
 
@@ -84,12 +94,7 @@ public class GameOverController : MonoBehaviour
             mainMenuButton.onClick.RemoveListener(OnMainMenuClicked);
         }
 
-        // Unsubscribe from network events
-        if (NetworkRestartManager.Instance != null)
-        {
-            NetworkRestartManager.Instance.OnAllPlayersReady -= OnAllPlayersReadyToRestart;
-            NetworkRestartManager.Instance.OnPlayerCountUpdate -= UpdateWaitingStatus;
-        }
+        UnbindNetworkEvents();
 
         if (Instance == this)
         {
@@ -102,6 +107,54 @@ public class GameOverController : MonoBehaviour
     /// </summary>
     public void ShowGameOver()
     {
+        ShowGameOverInternal(false);
+    }
+
+    public void NotifyLocalPlayerDefeated()
+    {
+        RefreshOnlineMode();
+        TryBindNetworkEvents();
+
+        if (!isOnlineMode)
+        {
+            ShowGameOverInternal(false);
+            return;
+        }
+
+        var restartManager = GetRestartManager();
+        if (restartManager != null && restartManager.CanReadNetworkState)
+        {
+            restartManager.ReportLocalPlayerDefeated();
+        }
+
+        if (AreAllPlayersDefeatedSafely())
+        {
+            OnAllPlayersDefeated();
+            return;
+        }
+
+        if (gameOverPanel != null)
+        {
+            gameOverPanel.SetActive(false);
+        }
+    }
+
+    private void ShowGameOverInternal(bool forcedFromAllDefeated)
+    {
+        RefreshOnlineMode();
+        TryBindNetworkEvents();
+
+        if (isOnlineMode)
+        {
+            bool managerSaysAllDefeated = AreAllPlayersDefeatedSafely();
+            if (!forcedFromAllDefeated && !managerSaysAllDefeated)
+            {
+                return;
+            }
+
+            allPlayersDefeated = true;
+        }
+
         if (gameOverPanel != null)
         {
             gameOverPanel.SetActive(true);
@@ -110,19 +163,43 @@ public class GameOverController : MonoBehaviour
         hasClickedRestart = false;
         isWaitingForOthers = false;
 
-        // Cập nhật lại trạng thái online/solo
-        var networkManager = FusionNetworkManager.Instance;
-        isOnlineMode = networkManager != null && networkManager.Runner != null && networkManager.Runner.IsRunning;
+        if (restartButton != null)
+        {
+            restartButton.interactable = true;
+        }
 
         // Mở khóa chuột
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
+        NetworkLeaderboardManager leaderboardManager = NetworkLeaderboardManager.Instance;
+        if (leaderboardManager != null)
+        {
+            leaderboardManager.SubmitLocalResultIfNeeded();
+            leaderboardManager.RefreshLeaderboardUI();
+        }
+
+        if (PlayFabManager.Instance != null && PlayFabManager.Instance.IsLoggedIn)
+        {
+            PlayFabManager.Instance.SubmitCurrentRunStats((success, message) =>
+            {
+                if (!success)
+                {
+                    Debug.LogWarning("PlayFab submit failed: " + message);
+                }
+            });
+        }
+
         // Hiển thị trạng thái phù hợp
         if (isOnlineMode)
         {
-            UpdateStatusText("Bấm Restart để chờ các người chơi khác");
-            if (countdownText != null) countdownText.text = "";
+            UpdateStatusText("Tat ca da thua. Bam Restart de san sang cho van moi.");
+
+            if (timeoutCoroutine != null)
+            {
+                StopCoroutine(timeoutCoroutine);
+            }
+            timeoutCoroutine = StartCoroutine(OnlineTimeoutCoroutine());
         }
         else
         {
@@ -146,6 +223,13 @@ public class GameOverController : MonoBehaviour
             StopCoroutine(timeoutCoroutine);
             timeoutCoroutine = null;
         }
+
+        if (countdownText != null)
+        {
+            countdownText.text = "";
+        }
+
+        isWaitingForOthers = false;
     }
 
     private void OnRestartClicked()
@@ -194,14 +278,16 @@ public class GameOverController : MonoBehaviour
     private void HandleOnlineRestart()
     {
         if (hasClickedRestart) return;
+        if (!allPlayersDefeated) return;
 
         hasClickedRestart = true;
         isWaitingForOthers = true;
 
         // Thông báo cho server biết player này đã sẵn sàng restart
-        if (NetworkRestartManager.Instance != null)
+        var restartManager = GetRestartManager();
+        if (restartManager != null)
         {
-            NetworkRestartManager.Instance.RequestRestart();
+            restartManager.RequestRestart();
         }
 
         // Disable nút restart sau khi đã bấm
@@ -211,13 +297,6 @@ public class GameOverController : MonoBehaviour
         }
 
         UpdateStatusText("Đang chờ các người chơi khác...");
-
-        // Bắt đầu đếm ngược timeout
-        if (timeoutCoroutine != null)
-        {
-            StopCoroutine(timeoutCoroutine);
-        }
-        timeoutCoroutine = StartCoroutine(OnlineTimeoutCoroutine());
     }
 
     private async void HandleOnlineMainMenu()
@@ -240,17 +319,24 @@ public class GameOverController : MonoBehaviour
         {
             if (countdownText != null)
             {
-                countdownText.text = $"Tự động về Main Menu sau: {Mathf.CeilToInt(remainingTime)}s";
+                countdownText.text = $"Chon restart trong: {Mathf.CeilToInt(remainingTime)}s";
             }
 
             yield return new WaitForSecondsRealtime(1f);
             remainingTime -= 1f;
         }
 
-        // Timeout - về main menu
-        UpdateStatusText("Hết thời gian chờ. Đang về Main Menu...");
+        if (hasClickedRestart)
+        {
+            UpdateStatusText("Khong du nguoi san sang. Dang vao phong moi...");
+            yield return new WaitForSecondsRealtime(0.5f);
+            BeginRematchForReadyPlayer();
+            yield break;
+        }
 
-        yield return new WaitForSecondsRealtime(1f);
+        UpdateStatusText("Ban khong san sang. Dang ve Main Menu...");
+
+        yield return new WaitForSecondsRealtime(0.5f);
 
         HandleOnlineMainMenu();
     }
@@ -290,6 +376,135 @@ public class GameOverController : MonoBehaviour
         {
             UpdateStatusText($"Đang chờ: {readyCount}/{totalCount} người chơi đã sẵn sàng");
         }
+    }
+
+    private void OnAllPlayersDefeated()
+    {
+        allPlayersDefeated = true;
+        ShowGameOverInternal(true);
+    }
+
+    private bool AreAllPlayersDefeatedSafely()
+    {
+        var restartManager = GetRestartManager();
+        if (restartManager != null && restartManager.CanReadNetworkState)
+        {
+            return restartManager.AreAllPlayersDefeated();
+        }
+
+        GameManager gameManager = GameManager.Instance;
+        if (gameManager == null)
+        {
+            return false;
+        }
+
+        var players = gameManager.GetNetworkPlayers();
+        if (players.Count == 0)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < players.Count; i++)
+        {
+            NetworkPlayer player = players[i];
+            if (player == null || player.Object == null)
+            {
+                continue;
+            }
+
+            if (player.Health > 0 && !player.IsDeadState)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void BeginRematchForReadyPlayer()
+    {
+        HideGameOver();
+
+        var networkManager = FusionNetworkManager.Instance;
+        if (networkManager == null)
+        {
+            HandleOnlineMainMenu();
+            return;
+        }
+
+        string baseSessionName = networkManager.quickMatchSessionName;
+        if (networkManager.Runner != null)
+        {
+            string currentSessionName = networkManager.Runner.SessionInfo.Name;
+            if (!string.IsNullOrWhiteSpace(currentSessionName))
+            {
+                baseSessionName = currentSessionName;
+            }
+        }
+
+        string roomName = baseSessionName + "_Rematch";
+        networkManager.QuickMatchInRoom(roomName);
+    }
+
+    private void RefreshOnlineMode()
+    {
+        var networkManager = FusionNetworkManager.Instance;
+        if (networkManager != null && networkManager.Runner != null && networkManager.Runner.IsRunning)
+        {
+            isOnlineMode = true;
+            return;
+        }
+
+        var runner = FindFirstObjectByType<Fusion.NetworkRunner>();
+        isOnlineMode = runner != null && runner.IsRunning;
+    }
+
+    private void TryBindNetworkEvents()
+    {
+        if (!isOnlineMode || hasBoundNetworkEvents)
+        {
+            return;
+        }
+
+        var restartManager = GetRestartManager();
+        if (restartManager == null)
+        {
+            return;
+        }
+
+        restartManager.OnAllPlayersReady += OnAllPlayersReadyToRestart;
+        restartManager.OnPlayerCountUpdate += UpdateWaitingStatus;
+        restartManager.OnAllPlayersDefeated += OnAllPlayersDefeated;
+        hasBoundNetworkEvents = true;
+    }
+
+    private void UnbindNetworkEvents()
+    {
+        if (!hasBoundNetworkEvents)
+        {
+            return;
+        }
+
+        var restartManager = GetRestartManager();
+        if (restartManager != null)
+        {
+            restartManager.OnAllPlayersReady -= OnAllPlayersReadyToRestart;
+            restartManager.OnPlayerCountUpdate -= UpdateWaitingStatus;
+            restartManager.OnAllPlayersDefeated -= OnAllPlayersDefeated;
+        }
+
+        hasBoundNetworkEvents = false;
+    }
+
+    private static NetworkRestartManager GetRestartManager()
+    {
+        NetworkRestartManager manager = NetworkRestartManager.Instance;
+        if (manager != null)
+        {
+            return manager;
+        }
+
+        return FindFirstObjectByType<NetworkRestartManager>();
     }
 
     #endregion

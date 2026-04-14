@@ -7,6 +7,7 @@ using System.Collections.Generic;
 public class GameManager : MonoBehaviour
 {
     public static GameManager Instance { get; private set; }
+    private const string SelectedSkillIdKey = "SelectedSkillId";
     
     [Header("Game Settings")]
     [SerializeField] private float mouseSensitivity = 2f;
@@ -15,8 +16,11 @@ public class GameManager : MonoBehaviour
 
     [Header("Gameplay Stats")]
     [SerializeField] private int killCount = 0;
+    [SerializeField] private int currentWave = 0;
     [Tooltip("UI hiển thị số Zombie đã kill")]
     public Text killText;
+    [Tooltip("UI hiển thị wave hiện tại")]
+    public Text waveText;
     
     private PauseCanvasController pauseCanvasController;
     
@@ -44,6 +48,9 @@ public class GameManager : MonoBehaviour
     {
         // Tìm pause menu controller trong scene
         pauseCanvasController = FindObjectOfType<PauseCanvasController>();
+
+        UpdateKillUI();
+        UpdateWaveUI();
         
         // Lock cursor khi bắt đầu game
         if (SceneManager.GetActiveScene().name != "MainMenu")
@@ -66,6 +73,14 @@ public class GameManager : MonoBehaviour
         if (killText != null)
         {
             killText.text = killCount.ToString();
+        }
+    }
+
+    private void UpdateWaveUI()
+    {
+        if (waveText != null)
+        {
+            waveText.text = "Wave " + currentWave;
         }
     }
     
@@ -142,10 +157,53 @@ public class GameManager : MonoBehaviour
         return killCount;
     }
 
+    public int GetCurrentWave()
+    {
+        return currentWave;
+    }
+
+    public void SetCurrentWave(int wave)
+    {
+        currentWave = Mathf.Max(0, wave);
+        UpdateWaveUI();
+        SyncLocalWaveProgress();
+    }
+
+    public void AddWaveCleared()
+    {
+        currentWave++;
+        UpdateWaveUI();
+        SyncLocalWaveProgress();
+    }
+
     public void ResetKillCount()
     {
         killCount = 0;
+        currentWave = 0;
         UpdateKillUI();
+        UpdateWaveUI();
+        SyncLocalWaveProgress();
+    }
+
+    private void SyncLocalWaveProgress()
+    {
+        NetworkPlayer localPlayer = GetLocalNetworkPlayer();
+        if (localPlayer != null)
+        {
+            localPlayer.TryReportWaveClearedLocal(currentWave);
+        }
+    }
+
+    public void SetSelectedSkillId(int skillId)
+    {
+        int clamped = Mathf.Max(1, skillId);
+        PlayerPrefs.SetInt(SelectedSkillIdKey, clamped);
+        PlayerPrefs.Save();
+    }
+
+    public int GetSelectedSkillId(int fallback = 1)
+    {
+        return Mathf.Max(1, PlayerPrefs.GetInt(SelectedSkillIdKey, Mathf.Max(1, fallback)));
     }
     
     // Game State Management

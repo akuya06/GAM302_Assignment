@@ -11,12 +11,52 @@
 
                 <ui:VisualElement name="MenuButtons" class="button-container">
                     <ui:Button text="Play Online" name="PlayOnlineButton" class="menu-button pause-button primary-button" />
+                    <ui:Button text="Login PlayFab" name="LoginButton" class="menu-button pause-button" />
+                    <ui:Button text="Leaderboard" name="LeaderboardButton" class="menu-button pause-button" />
                     <ui:Button text="Solo Mode" name="SoloModeButton" class="menu-button pause-button" />
                     <ui:Button text="Settings" name="SettingsButton" class="menu-button pause-button" />
                     <ui:Button text="Quit" name="QuitButton" class="menu-button pause-button danger-button" />
                 </ui:VisualElement>
+
+                <ui:Label name="LoginStateLabel" text="PlayFab: Chua dang nhap" class="status-label" />
                 
                 <ui:Label name="VersionLabel" text="v1.0.0" class="version-label" />
+            </ui:VisualElement>
+
+            <!-- PLAYFAB LOGIN PANEL -->
+            <ui:VisualElement name="LoginPanel" class="menu-panel hidden">
+                <ui:Label text="PlayFab Login" class="title" />
+
+                <ui:VisualElement class="form-container">
+                    <ui:VisualElement class="form-group">
+                        <ui:Label text="Display Name" class="form-label" />
+                        <ui:TextField name="LoginDisplayNameInput" class="text-input" placeholder-text="Ten hien thi..." max-length="16" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement class="button-row">
+                    <ui:Button text="Back" name="LoginBackButton" class="menu-button pause-button back-button half-button" />
+                    <ui:Button text="Login" name="LoginSubmitButton" class="menu-button pause-button primary-button half-button" />
+                </ui:VisualElement>
+
+                <ui:Label name="LoginStatusLabel" text="" class="status-label" />
+            </ui:VisualElement>
+
+            <!-- PLAYFAB LEADERBOARD PANEL -->
+            <ui:VisualElement name="PlayFabLeaderboardPanel" class="menu-panel wide-panel hidden">
+                <ui:Label text="Global Leaderboard" class="title" />
+                <ui:Label name="LeaderboardStatusLabel" text="" class="status-label" />
+
+                <ui:ScrollView name="LeaderboardScrollView" class="room-list-scroll leaderboard-scroll">
+                    <ui:VisualElement name="LeaderboardListContainer" class="room-list-container leaderboard-list-container">
+                        <!-- Leaderboard rows will be created dynamically -->
+                    </ui:VisualElement>
+                </ui:ScrollView>
+
+                <ui:VisualElement class="button-row">
+                    <ui:Button text="Back" name="LeaderboardBackButton" class="menu-button pause-button back-button half-button" />
+                    <ui:Button text="Refresh" name="LeaderboardRefreshButton" class="menu-button pause-button primary-button half-button" />
+                </ui:VisualElement>
             </ui:VisualElement>
             
             <!-- ONLINE MENU PANEL -->

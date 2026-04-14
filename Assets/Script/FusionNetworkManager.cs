@@ -16,6 +16,9 @@ public class FusionNetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     [Tooltip("The name of the scene to load when the game starts.")]
     public string gameSceneName = "Game";
 
+    [Tooltip("Default room name used by quick match.")]
+    public string quickMatchSessionName = "QuickMatchSession";
+
     /// <summary>
     /// Provides access to the current NetworkRunner instance.
     /// </summary>
@@ -40,7 +43,15 @@ public class FusionNetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     /// <summary>
     /// Starts a quick match in Shared Mode.
     /// </summary>
-    public async void QuickMatch()
+    public void QuickMatch()
+    {
+        QuickMatchInRoom(quickMatchSessionName);
+    }
+
+    /// <summary>
+    /// Starts a shared match in a specific room name.
+    /// </summary>
+    public async void QuickMatchInRoom(string sessionName)
     {
         if (_runner != null)
         {
@@ -63,7 +74,7 @@ public class FusionNetworkManager : MonoBehaviour, INetworkRunnerCallbacks
         var result = await _runner.StartGame(new StartGameArgs
         {
             GameMode = GameMode.Shared,
-            SessionName = "QuickMatchSession", // Any name works for quick matching
+            SessionName = string.IsNullOrWhiteSpace(sessionName) ? quickMatchSessionName : sessionName,
             PlayerCount = 8,
             SceneManager = _sceneManager,
             Scene = SceneRef.FromIndex(UnityEngine.SceneManagement.SceneUtility.GetBuildIndexByScenePath($"Assets/Scenes/{gameSceneName}.unity"))

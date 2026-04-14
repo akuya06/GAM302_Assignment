@@ -40,8 +40,18 @@ public class JoystickController : MonoBehaviour, IPointerDownHandler, IDragHandl
         Vector2 localPoint;
         if (RectTransformUtility.ScreenPointToLocalPointInRectangle(background, eventData.position, uiCamera, out localPoint))
         {
-            Vector2 radius = background.sizeDelta / 2f;
+            Vector2 size = background.rect.size;
+            if (size.x <= 0.0001f || size.y <= 0.0001f)
+                return;
+
+            Vector2 radius = size / 2f;
+            if (radius.x <= 0.0001f || radius.y <= 0.0001f)
+                return;
+
             Vector2 normalized = new Vector2(localPoint.x / radius.x, localPoint.y / radius.y);
+
+            if (float.IsNaN(normalized.x) || float.IsNaN(normalized.y) || float.IsInfinity(normalized.x) || float.IsInfinity(normalized.y))
+                return;
 
             Vector2 clamped = Vector2.ClampMagnitude(normalized, 1f);
             Direction = clamped;
